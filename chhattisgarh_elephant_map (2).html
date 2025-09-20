@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chhattisgarh Elephant Monitoring System</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        .dashboard-header {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            box-shadow: 0 8px 32px rgba(31, 38, 135, 0.37);
+            margin-bottom: 30px;
+        }
+
+        .map-container {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            box-shadow: 0 8px 32px rgba(31, 38, 135, 0.37);
+            padding: 30px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .map-container::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: linear-gradient(45deg, rgba(102, 126, 234, 0.1), rgba(118, 75, 162, 0.1));
+            pointer-events: none;
+        }
+
+        .chhattisgarh-map {
+            width: 100%;
+            max-width: 800px;
+            height: 600px;
+            margin: 0 auto;
+            position: relative;
+            background: #f8f9fa;
+            border: 2px solid #dee2e6;
+            border-radius: 15px;
+            overflow: hidden;
+        }
+
+        #googleMap {
+            width: 100%;
+            height: 100%;
+            border-radius: 13px;
+        }
+
+        .hotspot {
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+            cursor: pointer;
+            z-index: 10;
+        }
+
+        .hotspot.high {
+            background: #dc3545;
+            box-shadow: 0 0 20px rgba(220, 53, 69, 0.6);
+        }
+
+        .hotspot.medium {
+            background: #fd7e14;
+            box-shadow: 0 0 20px rgba(253, 126, 20, 0.6);
+        }
+
+        .hotspot.low {
+            background: #ffc107;
+            box-shadow: 0 0 20px rgba(255, 193, 7, 0.6);
+        }
+
+        @keyframes pulse {
+            0% {
+                transform: scale(1);
+                opacity: 1;
+            }
+            50% {
+                transform: scale(1.2);
+                opacity: 0.7;
+            }
+            100% {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+
+        .legend {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 15px;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+            z-index: 20;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+
+        .legend-color {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 8px;
+        }
+
+        .stats-card {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            box-shadow: 0 8px 32px rgba(31, 38, 135, 0.37);
+            border: none;
+            transition: transform 0.3s ease;
+        }
+
+        .stats-card:hover {
+            transform: translateY(-5px);
+        }
+
+        .alert-live {
+            border-left: 4px solid #dc3545;
+            animation: alertBlink 1s infinite alternate;
+        }
+
+        @keyframes alertBlink {
+            from { background-color: rgba(220, 53, 69, 0.1); }
+            to { background-color: rgba(220, 53, 69, 0.2); }
+        }
+
+        .tooltip-custom {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            pointer-events: none;
+            z-index: 1000;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .status-online {
+            color: #28a745;
+        }
+
+        .status-offline {
+            color: #dc3545;
+        }
+    </style>
+</head>
+<body>
+    <div class="container-fluid py-4">
+        <!-- Header -->
+        <div class="dashboard-header p-4 mb-4">
+            <div class="row align-items-center">
+                <div class="col-md-8">
+                    <h2 class="mb-2"><i class="fas fa-satellite-dish text-primary"></i> Chhattisgarh Elephant Monitoring System</h2>
+                    <p class="text-muted mb-0">Real-time AI-powered elephant movement tracking and conflict prevention</p>
+                </div>
+                <div class="col-md-4 text-end">
+                    <div class="d-flex justify-content-end align-items-center">
+                        <span class="badge bg-success me-2"><i class="fas fa-circle"></i> Live</span>
+                        <small class="text-muted">Last updated: <span id="current-time"></span></small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <!-- Stats Cards -->
+            <div class="col-md-3 mb-4">
+                <div class="card stats-card">
+                    <div class="card-body text-center">
+                        <i class="fas fa-exclamation-triangle text-danger fa-2x mb-3"></i>
+                        <h5 class="card-title">Active Alerts</h5>
+                        <h3 class="text-danger">7</h3>
+                        <small class="text-muted">High priority zones</small>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 mb-4">
+                <div class="card stats-card">
+                    <div class="card-body text-center">
+                        <i class="fas fa-eye text-info fa-2x mb-3"></i>
+                        <h5 class="card-title">Sensors Active</h5>
+                        <h3 class="text-info">142/150</h3>
+                        <small class="text-muted">95% operational</small>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 mb-4">
+                <div class="card stats-card">
+                    <div class="card-body text-center">
+                        <i class="fas fa-shield-alt text-success fa-2x mb-3"></i>
+                        <h5 class="card-title">Conflicts Prevented</h5>
+                        <h3 class="text-success">34</h3>
+                        <small class="text-muted">This month</small>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 mb-4">
+                <div class="card stats-card">
+                    <div class="card-body text-center">
+                        <i class="fas fa-chart-line text-warning fa-2x mb-3"></i>
+                        <h5 class="card-title">Risk Level</h5>
+                        <h3 class="text-warning">Medium</h3>
+                        <small class="text-muted">Seasonal migration</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Map Section -->
+        <div class="row">
+            <div class="col-12">
+                <div class="map-container">
+                    <h4 class="mb-4"><i class="fas fa-map-marked-alt text-primary"></i> Real-time Hotspot Map</h4>
+                    
+                    <div class="chhattisgarh-map" id="mapContainer">
+                        <!-- Google Map -->
+                        <div id="googleMap"></div>
+
+                        <!-- Legend -->
+                        <div class="legend">
+                            <h6 class="mb-2">Alert Levels</h6>
+                            <div class="legend-item">
+                                <div class="legend-color" style="background-color: #dc3545;"></div>
+                                <small>High Risk</small>
+                            </div>
+                            <div class="legend-item">
+                                <div class="legend-color" style="background-color: #fd7e14;"></div>
+                                <small>Medium Risk</small>
+                            </div>
+                            <div class="legend-item">
+                                <div class="legend-color" style="background-color: #ffc107;"></div>
+                                <small>Low Risk</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Recent Alerts -->
+        <div class="row mt-4">
+            <div class="col-12">
+                <div class="card stats-card">
+                    <div class="card-header bg-transparent">
+                        <h5><i class="fas fa-bell text-warning"></i> Recent Alerts</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="alert alert-danger alert-live d-flex align-items-center" role="alert">
+                            <i class="fas fa-exclamation-circle me-3"></i>
+                            <div>
+                                <strong>HIGH ALERT:</strong> Elephant herd detected near Surguja village. 15 elephants moving towards agricultural area.
+                                <small class="d-block text-muted">2 minutes ago</small>
+                            </div>
+                        </div>
+                        <div class="alert alert-warning d-flex align-items-center" role="alert">
+                            <i class="fas fa-info-circle me-3"></i>
+                            <div>
+                                <strong>MEDIUM ALERT:</strong> Movement detected in Bastar forest corridor. Automated deterrents activated.
+                                <small class="d-block text-muted">1 hour ago</small>
+                            </div>
+                        </div>
+                        <div class="alert alert-info d-flex align-items-center" role="alert">
+                            <i class="fas fa-check-circle me-3"></i>
+                            <div>
+                                <strong>RESOLVED:</strong> Elephant group successfully redirected from Raipur farmland using ultrasonic deterrents.
+                                <small class="d-block text-muted">3 hours ago</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tooltip -->
+    <div class="tooltip-custom" id="tooltip"></div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Update current time
+        function updateTime() {
+            const now = new Date();
+            document.getElementById('current-time').textContent = now.toLocaleTimeString();
+        }
+        updateTime();
+        setInterval(updateTime, 1000);
+
+        // Initialize Leaflet Map (Free alternative)
+        let map;
+        let markers = [];
+
+        // Known elephant hotspot areas in Chhattisgarh
+        const elephantHotspots = [
+            { lat: 23.2599, lng: 83.3997, name: "Surguja District", risk: "high", alerts: 15, lastSeen: "30 mins ago", description: "Major elephant corridor, frequent crop raids" },
+            { lat: 22.3595, lng: 82.1502, name: "Korba District", risk: "high", alerts: 12, lastSeen: "1 hour ago", description: "Mining area conflicts, seasonal migration route" },
+            { lat: 22.5429, lng: 81.6296, name: "Raigarh District", risk: "medium", alerts: 8, lastSeen: "2 hours ago", description: "Forest border conflicts" },
+            { lat: 19.0895, lng: 81.9849, name: "Bastar District", risk: "high", alerts: 18, lastSeen: "45 mins ago", description: "Dense forest area, highest elephant population" },
+            { lat: 21.1938, lng: 81.3509, name: "Raipur District", risk: "medium", alerts: 6, lastSeen: "4 hours ago", description: "Urban periphery conflicts" },
+            { lat: 22.0797, lng: 82.1391, name: "Bilaspur District", risk: "medium", alerts: 9, lastSeen: "3 hours ago", description: "Agricultural damage reports" },
+            { lat: 19.0822, lng: 82.0336, name: "Jagdalpur", risk: "high", alerts: 14, lastSeen: "1.5 hours ago", description: "Tribal area conflicts, elephant attacks on villages" },
+            { lat: 20.4318, lng: 82.1911, name: "Kanker District", risk: "medium", alerts: 7, lastSeen: "5 hours ago", description: "Forest department monitoring zone" },
+            { lat: 21.8893, lng: 83.3827, name: "Jashpur District", risk: "high", alerts: 11, lastSeen: "2.5 hours ago", description: "Cross-border elephant movement from Jharkhand" },
+            { lat: 20.6869, lng: 80.7770, name: "Mahasamund District", risk: "low", alerts: 3, lastSeen: "8 hours ago", description: "Occasional sightings" }
+        ];
+
+        // Initialize map when page loads
+        document.addEventListener('DOMContentLoaded', function() {
+            initMap();
+        });
+
+        function initMap() {
+            // Center map on Chhattisgarh
+            map = L.map('googleMap').setView([21.2787, 81.8661], 7);
+
+            // Add OpenStreetMap tiles (free)
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors',
+                maxZoom: 18
+            }).addTo(map);
+
+            // Add satellite view option
+            const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                attribution: 'Tiles © Esri'
+            });
+
+            // Layer control
+            const baseMaps = {
+                "Street Map": L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '© OpenStreetMap contributors'
+                }),
+                "Satellite": satelliteLayer
+            };
+
+            L.control.layers(baseMaps).addTo(map);
+
+            // Add markers for elephant hotspots
+            elephantHotspots.forEach(hotspot => {
+                const markerColor = getRiskColor(hotspot.risk);
+                
+                // Create custom icon
+                const customIcon = L.divIcon({
+                    className: 'custom-marker',
+                    html: `<div style="
+                        background-color: ${markerColor};
+                        width: 25px;
+                        height: 25px;
+                        border-radius: 50%;
+                        border: 3px solid white;
+                        box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        color: white;
+                        font-weight: bold;
+                        font-size: 12px;
+                        animation: pulse 2s infinite;
+                    ">⚠</div>`,
+                    iconSize: [25, 25],
+                    iconAnchor: [12, 12]
+                });
+
+                const marker = L.marker([hotspot.lat, hotspot.lng], {
+                    icon: customIcon
+                }).addTo(map);
+
+                // Create popup content
+                const popupContent = `
+                    <div style="padding: 8px; min-width: 200px; font-family: 'Segoe UI', sans-serif;">
+                        <h6 style="margin-bottom: 8px; color: #333; font-size: 14px;">
+                            <i class="fas fa-map-marker-alt"></i> ${hotspot.name}
+                        </h6>
+                        <div style="margin-bottom: 8px;">
+                            <span style="background-color: ${markerColor}; color: white; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: bold;">
+                                ${hotspot.risk.toUpperCase()} RISK
+                            </span>
+                        </div>
+                        <div style="font-size: 12px; line-height: 1.4; color: #555;">
+                            <div><strong>🚨 Active Alerts:</strong> ${hotspot.alerts}</div>
+                            <div><strong>🕒 Last Detection:</strong> ${hotspot.lastSeen}</div>
+                            <div style="margin-top: 6px;"><strong>📋 Details:</strong> ${hotspot.description}</div>
+                        </div>
+                        <div style="margin-top: 8px; padding-top: 6px; border-top: 1px solid #eee; font-size: 11px; color: #888;">
+                            <i class="fas fa-eye"></i> Real-time monitoring active
+                        </div>
+                    </div>
+                `;
+
+                marker.bindPopup(popupContent);
+                markers.push(marker);
+
+                // Add danger zones for high-risk areas
+                if (hotspot.risk === 'high') {
+                    L.circle([hotspot.lat, hotspot.lng], {
+                        color: '#dc3545',
+                        fillColor: '#dc3545',
+                        fillOpacity: 0.2,
+                        radius: 15000 // 15km radius
+                    }).addTo(map);
+                }
+            });
+
+            // Add Chhattisgarh state boundary (approximate)
+            const chhattishgarhBounds = [
+                [24.1, 80.3], [24.1, 84.4], [17.8, 84.4], [17.8, 80.3], [24.1, 80.3]
+            ];
+
+            L.polygon(chhattishgarhBounds, {
+                color: '#4285F4',
+                weight: 3,
+                fillColor: '#4285F4',
+                fillOpacity: 0.1
+            }).addTo(map).bindPopup('<strong>Chhattisgarh State</strong><br>Elephant Monitoring Zone');
+        }
+
+        function getRiskColor(risk) {
+            switch(risk) {
+                case 'high': return '#dc3545';
+                case 'medium': return '#fd7e14';
+                case 'low': return '#ffc107';
+                default: return '#6c757d';
+            }
+        }
+
+        // Simulate real-time updates
+        setInterval(function() {
+            // Randomly update alert counts
+            const alertCountElement = document.querySelector('.card-body h3.text-danger');
+            if (alertCountElement) {
+                const currentCount = parseInt(alertCountElement.textContent);
+                const newCount = Math.max(0, currentCount + Math.floor(Math.random() * 3) - 1);
+                alertCountElement.textContent = newCount;
+            }
+
+            // Update marker info (simulate real-time data)
+            if (markers.length > 0) {
+                const randomMarker = markers[Math.floor(Math.random() * markers.length)];
+                // You can add logic here to update marker info in real-time
+            }
+        }, 15000);
+    </script>
+    
+    <!-- Load Leaflet Map API (Free alternative to Google Maps) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/leaflet.css" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/leaflet.js"></script>
+</body>
+</html>
